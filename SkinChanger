@@ -1,0 +1,2173 @@
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local UIS = game:GetService("UserInputService")
+local player = Players.LocalPlayer
+local pg = player:WaitForChild("PlayerGui")
+if pg:FindFirstChild("FinishPicker") then
+	warn("Disable the old Fire and glove scripts and restart Play.")
+	return
+end
+local function make(class,parent,fields)
+	local obj = Instance.new(class)
+	for k,v in pairs(fields) do obj[k]=v end
+	obj.Parent=parent
+	return obj
+end
+local function round(obj,r)
+	make("UICorner",obj,{CornerRadius=UDim.new(0,r)})
+end
+local rgb,px = Color3.fromRGB,UDim2.fromOffset
+local purple,normal,muted = rgb(110,75,211),rgb(35,36,49),rgb(177,178,201)
+local gui=make("ScreenGui",pg,{Name="FinishPicker",ResetOnSpawn=false,DisplayOrder=100})
+local panel=make("Frame",gui,{Name="LoadoutPanel",Size=px(520,536),Position=UDim2.new(0,20,.5,0),
+    AnchorPoint=Vector2.new(0,.5),BackgroundColor3=rgb(18,19,28),BorderSizePixel=0,Active=true})
+round(panel,16)
+make("UIStroke",panel,{Color=rgb(67,66,89),Thickness=1})
+local function item(parent,text,x,y,w,h,callback)
+    local o=make(callback and "TextButton" or "TextLabel",parent,{
+        Position=px(x,y),Size=px(w,h),Text=text,TextSize=14,
+        TextColor3=rgb(245,245,255),Font=Enum.Font.GothamMedium,BorderSizePixel=0,
+        BackgroundColor3=normal,BackgroundTransparency=callback and 0 or 1,TextWrapped=true})
+    if callback then round(o,8) o.Activated:Connect(callback) end
+    return o
+end
+local title=item(panel,"Loadout",62,10,270,40)
+title.TextXAlignment=Enum.TextXAlignment.Left
+title.Font=Enum.Font.GothamBold
+title.TextSize=22
+title.Active=true
+local open,closeButton
+local menuService=game:GetService("GuiService")
+local mouseState,paused=nil,menuService.MenuIsOpen
+local function releaseMouse()
+    local state=mouseState
+    mouseState=nil
+    if not state then return end
+    state.link:Disconnect()
+    if not paused and UIS.MouseBehavior==Enum.MouseBehavior.Default then
+        UIS.MouseBehavior=state.behavior
+    end
+    if not paused then UIS.MouseIconEnabled=state.icon end
+end
+local function enableMouse()
+    if paused or not panel.Visible or mouseState then return end
+    local state={behavior=UIS.MouseBehavior,icon=UIS.MouseIconEnabled}
+    mouseState=state
+    local function refresh()
+        if paused or mouseState~=state or not panel.Visible then return end
+        if UIS.MouseBehavior~=Enum.MouseBehavior.Default then UIS.MouseBehavior=Enum.MouseBehavior.Default end
+        if not UIS.MouseIconEnabled then UIS.MouseIconEnabled=true end
+    end
+    state.link=game:GetService("RunService").RenderStepped:Connect(refresh)
+    refresh()
+end
+local function show(on)
+    panel.Visible=on
+    open.Visible=not on
+    closeButton.Modal=on
+    if on then enableMouse() else releaseMouse() end
+end
+open=item(gui,"Loadout",14,12,104,34,function() show(true) end)
+open.BackgroundColor3=purple
+open.Visible=false
+closeButton=item(panel,"X",466,13,34,34,function() show(false) end)
+local status=item(panel,"Ready",36,483,342,36)
+status.TextSize=12
+status.TextXAlignment=Enum.TextXAlignment.Left
+status.TextColor3=muted
+local body=make("ScrollingFrame",panel,{Name="Options",Position=px(20,170),Size=px(480,294),
+    BackgroundTransparency=1,BorderSizePixel=0,CanvasSize=px(0,0),ScrollBarThickness=4,
+    ScrollBarImageColor3=rgb(151,128,231),ScrollingDirection=Enum.ScrollingDirection.Y})
+local ui={tabs={}}
+local function clearRows(page,section) ui.clear(page,section) end
+local function row(text,callback,chosen) return ui.add(text,callback,chosen) end
+local connections={}
+local function listen(signal,fn)
+    local conn=signal:Connect(fn)
+    table.insert(connections,conn)
+    return conn
+end
+do
+    local function block(x,y,w,h,color,r)
+        local f=make("Frame",panel,{BackgroundColor3=color,BorderSizePixel=0,Position=px(x,y),Size=px(w,h)})
+        if r then round(f,r) end
+        return f
+    end
+    for i=0,2 do
+        block(21+i*10,20+(2-i)*4,7,13+i*4,({rgb(116,86,216),rgb(156,126,255),rgb(202,189,255)})[i+1],3).Rotation=15
+    end
+    block(20,475,480,1,rgb(49,50,67))
+    block(20,497,7,7,rgb(98,219,182),4)
+    local scale=make("UIScale",panel,{Scale=1})
+    ui.scale=scale
+    local function fit()
+        local cam=workspace.CurrentCamera
+        local v=cam and cam.ViewportSize
+        if v and v.X>50 and v.Y>90 then
+            scale.Scale=math.min(1,(v.X-38)/520,(v.Y-78)/536)
+            panel.Position=UDim2.new(0,16,.5,0)
+        end
+    end
+    local cameraLink
+    local function resize()
+        if cameraLink then cameraLink:Disconnect() end
+        local cam=workspace.CurrentCamera
+        if cam then cameraLink=listen(cam:GetPropertyChangedSignal("ViewportSize"),fit) end
+        fit()
+    end
+    resize()
+    listen(workspace:GetPropertyChangedSignal("CurrentCamera"),resize)
+    function ui.tab(text,x,w,fn)
+        local b=item(panel,text,x,62,w,36,fn)
+        ui.tabs[text]=b
+        return b
+    end
+    local heading=item(panel,"Knives",20,112,252,42)
+    heading.TextXAlignment=Enum.TextXAlignment.Left
+    heading.TextSize=17
+    heading.Font=Enum.Font.GothamBold
+    local search=make("TextBox",panel,{Name="Search",Position=px(280,115),Size=px(220,36),
+        BackgroundColor3=rgb(29,30,43),BorderSizePixel=0,Text="",PlaceholderText="Search...",
+        TextSize=14,Font=Enum.Font.Gotham,TextXAlignment=Enum.TextXAlignment.Left,
+        TextColor3=rgb(245,245,255),PlaceholderColor3=muted,ClearTextOnFocus=false})
+    round(search,9)
+    make("UIPadding",search,{PaddingLeft=UDim.new(0,12),PaddingRight=UDim.new(0,36)})
+    local reset=item(panel,"×",468,119,28,28,function() search.Text="" end)
+    reset.TextSize=18
+    reset.Visible=false
+    reset.ZIndex=3
+    local empty=item(body,"No matches. Try another name.",0,0,470,52)
+    empty.TextColor3=muted
+    local rows,back,page={},nil,nil
+    local y,col,count=0,0,0
+    local function place(r,q)
+        local o=r.button
+        o.Visible=r.action or q=="" or (r.selectable and r.name:find(q,1,true)~=nil)
+        if o.Visible then
+            if r.wide and col==1 then y=y+50 col=0 end
+            o.Position=px(col*240,y)
+            if r.wide then y=y+44 else
+                count=count+1
+                col=1-col
+                if col==0 then y=y+50 end
+            end
+        end
+        local bottom=y+col*50
+        empty.Visible=q~="" and count==0
+        empty.Position=px(0,bottom)
+        body.CanvasSize=px(0,bottom+(empty.Visible and 54 or 0))
+    end
+    local function filter()
+        reset.Visible=search.Text~=""
+        y,col,count=0,0,0
+        local q=search.Text:lower()
+        body.CanvasPosition=Vector2.zero
+        for _,r in ipairs(rows) do place(r,q) end
+    end
+    search:GetPropertyChangedSignal("Text"):Connect(filter)
+    function ui.clear(nextPage,section)
+        local same=page==nextPage
+        local offset=body.CanvasPosition
+        page=nextPage
+        for _,r in ipairs(rows) do r.button:Destroy() end
+        if back then back:Destroy() back=nil end
+        rows={}
+        y,col,count=0,0,0
+        empty.Visible=false
+        if not same then search.Text="" reset.Visible=false end
+        body.CanvasSize=px(0,0)
+        body.CanvasPosition=Vector2.zero
+        if same and offset then
+            local current=rows
+            task.defer(function() if rows==current and body.Parent then body.CanvasPosition=offset end end)
+        end
+        heading.Text=nextPage
+        heading.Visible=true
+        search.PlaceholderText="Search "..(section==nextPage and section:lower() or "finishes")
+        for label,b in pairs(ui.tabs) do
+            b.BackgroundColor3=label==section and purple or normal
+            b.TextColor3=label==section and rgb(255,255,255) or muted
+        end
+    end
+    function ui.add(text,callback,chosen)
+        if text:sub(1,1)=="<" then
+            heading.Visible=false
+            back=item(panel,text,20,115,248,36,callback)
+            back.TextSize=13
+            back.TextColor3=rgb(210,197,255)
+            return back
+        end
+        local action=text:match("^Restore ") or text:match("^Refresh ") or text:match("^Equip ") or text:match("^Unequip ")
+        local wide=action or not callback
+        local w,h=wide and 470 or 230,wide and 36 or 42
+        local o=item(body,text,0,0,w,h,callback)
+        o.TextSize=callback and 14 or 13
+        if callback then
+            o.TextXAlignment=Enum.TextXAlignment.Left
+            make("UIPadding",o,{PaddingLeft=UDim.new(0,14),PaddingRight=UDim.new(0,32)})
+            local mark=item(o,chosen and "✓" or "›",w-43,0,24,h)
+            mark.TextColor3=chosen and rgb(120,240,201) or rgb(142,141,167)
+            mark.TextSize=chosen and 17 or 20
+            if chosen then
+                o.BackgroundColor3=rgb(55,43,91)
+                make("UIStroke",o,{ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Color=rgb(145,112,247),Thickness=1})
+            elseif action then
+                o.TextColor3=rgb(200,185,255)
+            end
+        else
+            o.TextColor3=muted
+        end
+        local r={button=o,name=text:lower(),action=action~=nil,wide=wide,selectable=callback~=nil}
+        table.insert(rows,r)
+        place(r,search.Text:lower())
+        return o
+    end
+end
+local drag,origin,initial
+listen(menuService.MenuOpened,function()
+    paused=true
+    drag=nil
+end)
+listen(menuService.MenuClosed,function()
+    paused=false
+    if panel.Visible then enableMouse() end
+end)
+title.InputBegan:Connect(function(i)
+	if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+		drag,origin,initial=i,panel.Position,i.Position
+	end
+end)
+listen(UIS.InputChanged,function(i)
+	if drag and (i==drag or i.UserInputType==Enum.UserInputType.MouseMovement) then
+		local d=i.Position-initial
+		local v=workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
+        if v and v.X>0 and v.Y>0 then
+            local x=math.clamp(origin.X.Offset+d.X,0,math.max(0,v.X-520*ui.scale.Scale))
+            local limit=math.max(0,(v.Y-536*ui.scale.Scale-62)/2)
+            panel.Position=UDim2.new(0,x,.5,math.clamp(origin.Y.Offset+d.Y,-limit,limit))
+        else
+            panel.Position=origin+px(d.X,d.Y)
+        end
+	end
+end)
+listen(UIS.InputEnded,function(i) if i==drag then drag=nil end end)
+listen(UIS.InputBegan,function(i,used)
+	if not paused and not used and i.KeyCode==Enum.KeyCode.RightShift then show(not panel.Visible) end
+end)
+local models,animations
+local function findEquipment()
+	local assets=RS:FindFirstChild("EquipmentAssets",true) or RS
+	models=assets:FindFirstChild("EquipmentModels",true)
+	animations=assets:FindFirstChild("EquipmentAnimations",true)
+end
+local knives={"Karambit","Bayonet","Falchion","Gut","Huntsman"}
+local warmed={}
+local function warmKnife(name)
+    if warmed[name] or name=="Default" then return end
+    findEquipment()
+    local model=models and models:FindFirstChild(name)
+    local group=animations and animations:FindFirstChild(name)
+    local clips=group and group:FindFirstChild("Viewmodel")
+    if not model or not clips then return end
+    warmed[name]=true
+    task.spawn(function()
+        local ok=pcall(function()
+            local preload=game:GetService("ContentProvider")
+            local assets={model}
+            for _,label in ipairs({"Equip","Idle","Inspect","LClick1","LClick2","RClick1"}) do
+                local clip=clips:FindFirstChild(label)
+                if clip then table.insert(assets,clip) end
+            end
+            preload:PreloadAsync(assets)
+        end)
+        if not ok then warmed[name]=nil end
+    end)
+end
+local installed={}
+local knifeName="Default"
+local removeOverlay,refreshOverlay
+local function restoreKnives()
+    removeOverlay()
+	for _,slot in ipairs(installed) do
+		if slot.copy.Parent==slot.folder then slot.copy:Destroy() end
+		if not slot.folder:FindFirstChild(slot.original.Name) then slot.original.Parent=slot.folder end
+	end
+	installed={}
+	knifeName="Default"
+end
+local function selectKnife(name)
+    warmKnife(name)
+	if name==knifeName then return end
+	if name=="Default" then restoreKnives() status.Text="Defaults restored. Re-equip your knife." return end
+	findEquipment()
+	if not models then status.Text="Missing EquipmentModels" return end
+	if not animations then status.Text="Missing EquipmentAnimations" return end
+	if name=="Gut" or name=="Falchion" then
+        restoreKnives()
+        knifeName=name
+        refreshOverlay()
+        return
+    end
+    removeOverlay()
+    local nextSlots={}
+	for _,folder in ipairs({models,animations}) do
+		local source=folder:FindFirstChild(name)
+		if not source or not source.Archivable then status.Text="Missing "..name.." in "..folder.Name return end
+		for _,target in ipairs({"TKnife","CTKnife"}) do
+			local old=folder:FindFirstChild(target)
+			if not old then status.Text="Missing "..target.." in "..folder.Name return end
+			local original=old
+			for _,slot in ipairs(installed) do
+				if old==slot.copy then original=slot.original end
+			end
+			local copy=source:Clone()
+			copy.Name=target
+			if folder==models then copy:SetAttribute("PickerKnife",name) end
+			table.insert(nextSlots,{folder=folder,original=original,copy=copy,old=old})
+		end
+	end
+	for _,slot in ipairs(nextSlots) do
+		slot.old.Parent=nil
+		slot.copy.Parent=slot.folder
+		if slot.old~=slot.original then slot.old:Destroy() end
+		slot.old=nil
+	end
+	installed=nextSlots
+	knifeName=name
+	status.Text=name.." selected. Re-equip your knife."
+end
+local gunNames = {
+	"AK47","USPS","AUG","AWP","CZ75","Deagle","DualBerettas","FAMAS","FiveSeven",
+	"G3SG1","GalilAR","Glock18","M249","M4A1S","M4A4","MAC10","MAG7","MP5SD",
+	"MP7","MP9","Negev","Nova","P2000","P250","P90","PPBizon","R8Revolver",
+	"SCAR20","SG553","SSG08","SawedOff","TEC9","UMP45","XM1014"
+}
+local gunSet={}
+for _,name in ipairs(gunNames) do gunSet[name]=true end
+table.sort(gunNames)
+local picks={}
+local applied={}
+local function unpaint()
+	for _,record in ipairs(applied) do
+		if record.item.Parent then
+			for key,old in pairs(record.old) do record.item[key]=old end
+			for _,added in ipairs(record.added) do added:Destroy() end
+			for _,removed in ipairs(record.removed) do
+				if removed.Parent==nil then removed.Parent=record.item end
+			end
+		end
+	end
+	applied={}
+end
+local function remember(item)
+	local r={item=item,old={},added={},removed={}}
+	table.insert(applied,r)
+	return r
+end
+local function change(r,key,value)
+	if r.old[key]==nil then r.old[key]=r.item[key] end
+	r.item[key]=value
+end
+local function paintable(p)
+	if not p:IsA("BasePart") or p.Transparency>=1 then return false end
+	local text=p.Name:lower()
+	for _,term in ipairs({"glass","lens","reticle","sightdot","bullet","shell","muzzleflash","boundingbox"}) do
+		if text:find(term,1,true) then return false end
+	end
+	return true
+end
+local finishes={
+	{"Midnight",rgb(29,35,52),rgb(102,136,208)},
+	{"Ember",rgb(128,30,31),rgb(243,143,54)},
+	{"Glacier",rgb(191,225,238),rgb(39,108,139)},
+	{"Orchid",rgb(92,53,153),rgb(229,115,209)},
+	{"Sandstorm",rgb(185,151,108),rgb(67,56,47)},
+	{"Jade",rgb(21,101,83),rgb(213,169,94)}
+}
+local function colorFinish(gun,finish)
+	local count=0
+	for _,p in ipairs(gun:GetDescendants()) do
+		if paintable(p) then
+			local r=remember(p)
+			local n=p.Name:lower()
+			local accent=n:find("grip") or n:find("stock") or n:find("mag") or n:find("trigger") or n:find("slide")
+			change(r,"Color",accent and finish[3] or finish[2])
+			if p:IsA("MeshPart") then change(r,"TextureID","") end
+			for _,child in ipairs(p:GetChildren()) do
+				if child:IsA("SurfaceAppearance") then
+					table.insert(r.removed,child)
+					child.Parent=nil
+				elseif child:IsA("SpecialMesh") then
+					change(remember(child),"TextureId","")
+				end
+			end
+			count=count+1
+		end
+	end
+	return count
+end
+local function sorted(parent)
+	local result=parent:GetChildren()
+	table.sort(result,function(a,b)
+		local x,y=tonumber(a.Name),tonumber(b.Name)
+		if x and y and x~=y then return x<y end
+		return a.Name:lower()<b.Name:lower()
+	end)
+	return result
+end
+local function key(s) return (s:lower():gsub("[^%w]","")) end
+local knifeSkins={Huntsman=true,Gut=true,Falchion=true,Butterfly=true,Bayonet=true,Karambit=true}
+local akFolders={}
+local catalog={}
+local indexed=false
+local foldersByName={}
+local function container(o) return o:IsA("Folder") or o:IsA("Model") end
+local function indexSkins()
+    findEquipment()
+    catalog,foldersByName,akFolders={},{},{}
+    indexed=true
+    local lookup={}
+    for _,n in ipairs(gunNames) do lookup[key(n)]=n end
+    for n in pairs(knifeSkins) do lookup[key(n)]=n end
+    local storage=RS:FindFirstChild("Storage")
+    local skins=storage and storage:FindFirstChild("Skins")
+    local holder=skins and skins:FindFirstChild("SkinHolder")
+    for _,folder in ipairs(RS:GetDescendants()) do
+        local n=lookup[key(folder.Name)]
+        if n and folder:IsA("Folder") and not (models and folder:IsDescendantOf(models))
+            and not (animations and folder:IsDescendantOf(animations)) then
+            local official=holder and folder:IsDescendantOf(holder)
+            local found=official
+            for _,skin in ipairs(folder:GetChildren()) do
+                if found then break end
+                if container(skin) then
+                    for _,obj in ipairs(skin:GetDescendants()) do
+                        if obj:IsA("SurfaceAppearance") then found=true break end
+                    end
+                end
+            end
+            if found then
+                local list=foldersByName[n] or {}
+                foldersByName[n]=list
+                if official then table.insert(list,1,folder) else table.insert(list,folder) end
+                catalog[n]=list[1]
+            end
+        end
+    end
+    akFolders=foldersByName.AK47 or {}
+end
+local function phase(n)
+    local k=key(n)
+    return tonumber(n) or k:match("^phase%d+$") or k:match("^p%d+$") or k:match("^pattern%d+$")
+        or k:match("^variant%d+$") or k=="ruby" or k=="sapphire" or k=="blackpearl" or k=="emerald"
+end
+local function variants(skin)
+    local result={}
+    local function scan(dir)
+        local before=#result
+        for _,v in ipairs(sorted(dir)) do
+            if container(v) and phase(v.Name) then scan(v)
+            elseif v:IsA("SurfaceAppearance") and phase(v.Name) and key(skin.Name):find("doppler",1,true) then
+                table.insert(result,v)
+            end
+        end
+        if before==#result then table.insert(result,dir) end
+    end
+    scan(skin)
+    return result
+end
+local function optionLabel(skin,v)
+    local label=v.Name
+    local parent=v.Parent
+    while parent and parent~=skin and parent.Name~=skin.Name and v~=skin do
+        label=parent.Name.." / "..label
+        parent=parent.Parent
+    end
+    return skin.Name..(tonumber(label) and "  #" or " / ")..label
+end
+local requiredAK={"Bolt","BottomCap","Chamber","Details","FrontDetails","InnerSwitch",
+	"LeftFrontGrip","LeftMain","LeftStock","LeftTop","Magazine","MainDetails",
+	"RightFrontGrip","RightMain","RightStock","RightTop","Safety","Switch","Trigger"}
+local function isTempered(asset)
+	return asset.Parent and key(asset.Parent.Name)=="tempered"
+end
+local function mapsFor(asset)
+	local maps,total={},0
+	local function collect(folder)
+		for _,obj in ipairs(folder:GetDescendants()) do
+			if obj:IsA("SurfaceAppearance") and obj.Archivable then
+				local n=key(obj.Name)
+				if obj.Parent~=folder and (n=="surfaceappearance" or key(obj.Parent.Name)=="blade" or obj.Parent:IsA("MeshPart")) then n=key(obj.Parent.Name) end
+				if not maps[n] then maps[n]=obj total=total+1 end
+			end
+		end
+	end
+	collect(asset)
+	if tonumber(asset.Name) and asset.Name~="1" and #asset:GetChildren()>0 then
+		local first=asset.Parent:FindFirstChild("1")
+		if first then collect(first) end
+	end
+	if isTempered(asset) then
+		local detailedMaps={}
+		for _,n in ipairs(requiredAK) do
+			local k=key(n)
+			if not maps[k] then return maps,total end
+			detailedMaps[k]=maps[k]
+		end
+		return detailedMaps,#requiredAK
+	end
+	return maps,total
+end
+local function isDoppler(asset)
+    local node=asset
+    while node and node~=RS do
+        if key(node.Name):find("doppler",1,true) then return true end
+        node=node.Parent
+    end
+    return false
+end
+local function readAlternative(asset,maps,total,doppler)
+    for _,obj in ipairs(asset:GetDescendants()) do
+        local src=obj
+        if obj:IsA("ObjectValue") then src=obj.Value end
+        if src then
+            local k=key(obj.Name)
+            if obj.Parent~=asset and key(obj.Parent.Name)=="blade" then k="blade" end
+            if k=="surfaceappearance" or k=="texture" or k=="textureid" or k=="colormap" or k=="decal" then
+                if obj.Parent~=asset then k=key(obj.Parent.Name)
+                elseif doppler then k="blade" end
+            end
+            if obj~=src and (k=="value" or k=="appearance") then k=key(src.Name) end
+            if k=="blademesh" or k=="bladetexture" or k=="bladetextureid" or k=="bladecolormap" then k="blade" end
+            local entry
+            if src:IsA("SurfaceAppearance") and src.Archivable then
+                entry=src
+            else
+                local id
+                if src:IsA("MeshPart") then id=src.TextureID
+                elseif src:IsA("Decal") or src:IsA("Texture") then id=src.Texture
+                elseif src:IsA("StringValue") then id=src.Value end
+                if type(id)=="string" then
+                    if id:match("^%d+$") then id="rbxassetid://"..id end
+                    if id:match("^rbxassetid://[1-9]%d*$") or id:match("^https?://www%.roblox%.com/asset/%?id=%d+$") then
+                        entry={texture=id}
+                    end
+                end
+            end
+            if entry and not maps[k] then maps[k]=entry total=total+1 end
+        end
+    end
+    return maps,total
+end
+local function emptyOption(v)
+    return container(v) and #v:GetChildren()==0
+end
+local function finishMaps(asset,name)
+    if emptyOption(asset) then return {},0 end
+    if asset:IsA("SurfaceAppearance") and asset.Archivable and knifeSkins[name] then return {blade=asset},1 end
+    local maps,total=mapsFor(asset)
+    local doppler=(name=="Bayonet" or name=="Karambit") and isDoppler(asset)
+    if doppler then
+        -- A phase must provide its own blade, never silently reuse phase 1.
+        maps,total=readAlternative(asset,{},0,true)
+    elseif name=="AUG" then
+        maps,total=readAlternative(asset,maps,total,false)
+    end
+    if not knifeSkins[name] then return maps,total end
+    local parent=asset.Parent
+    while parent and phase(asset.Name) do
+        for _,v in ipairs(parent:GetChildren()) do
+            if v:IsA("SurfaceAppearance") and v.Archivable and not phase(v.Name) and not maps[key(v.Name)] then
+                maps[key(v.Name)]=v
+                total=total+1
+            end
+        end
+        asset=parent
+        parent=parent.Parent
+    end
+    if not maps.blade then
+        local candidate
+        for k,m in pairs(maps) do
+            if k=="blademesh" or k=="edge" or k:find("blade",1,true) or k=="surfaceappearance"
+                or (isDoppler(asset) and (phase(k) or k:find("doppler",1,true))) then
+                if candidate and candidate~=m then candidate=nil break end
+                candidate=m
+            end
+        end
+        if candidate then maps.blade=candidate end
+    end
+    return maps,total
+end
+local function matchMap(maps,p,name)
+    local n=key(p.Name)
+    local old=p:FindFirstChildOfClass("SurfaceAppearance")
+    local match=maps[n]
+    if name~="AK47" and old and key(old.Name)~="surfaceappearance" then match=match or maps[key(old.Name)] end
+    if knifeSkins[name] then
+        if n:find("blade",1,true) or n=="edge" then match=match or maps.blade end
+        if n:find("grip",1,true) then match=match or maps.grip or maps.handle end
+    end
+    return match
+end
+local function matchesAK(gun,maps,total)
+	if total==0 then return false end
+	local names={}
+	for _,p in ipairs(gun:GetDescendants()) do
+		if p:IsA("MeshPart") then names[key(p.Name)]=true end
+	end
+	for n in pairs(maps) do if not names[n] then return false end end
+	return true
+end
+local function selectedMaps(asset,name,donor)
+    if not donor then return finishMaps(asset,name) end
+    local source=finishMaps(asset,donor)
+    if not source.blade then return {},0 end
+    return {blade=source.blade},1
+end
+local function skinFinish(gun,asset,name,donor)
+    local maps,total=selectedMaps(asset,name,donor)
+	if name=="AK47" and not matchesAK(gun,maps,total) then return 0 end
+	local count=0
+	for _,p in ipairs(gun:GetDescendants()) do
+		if p:IsA("MeshPart") then
+            local match=matchMap(maps,p,name)
+            if match then
+                local texture=type(match)=="table" and match.texture
+                local copy
+                if not texture then copy=assert(match:Clone()) end
+				local r=remember(p)
+				if texture then change(r,"TextureID",texture)
+                elseif ((name=="AK47" and isTempered(asset)) or knifeSkins[name]) and p.TextureID and p.TextureID~="" then
+					change(r,"TextureID","")
+				end
+				for _,obj in ipairs(p:GetChildren()) do
+					if obj:IsA("SurfaceAppearance") then table.insert(r.removed,obj) end
+				end
+				for _,obj in ipairs(r.removed) do obj.Parent=nil end
+				if copy then table.insert(r.added,copy) copy.Parent=p end
+				count=count+1
+			end
+		end
+	end
+	return count
+end
+local function equipped()
+	local cam=workspace.CurrentCamera
+	local vm=cam and cam:FindFirstChild("BaseViewmodel")
+	if vm then
+		for _,gun in ipairs(vm:GetChildren()) do
+			if gun:IsA("Model") then
+				local style=gun:GetAttribute("PickerKnife") or gun.Name
+				if knifeSkins[style] then return gun,style end
+				for _,name in ipairs(gunNames) do
+					if key(gun.Name)==key(name) then return gun,name end
+				end
+			end
+		end
+	end
+end
+local activeGun,activePick
+local akSaved={}
+local function layout(gun)
+	local names={}
+	for _,obj in ipairs(gun:GetDescendants()) do
+		if obj:IsA("MeshPart") then table.insert(names,key(obj.Name)) end
+	end
+	table.sort(names)
+	return table.concat(names,"/")
+end
+local detailed,originalAK,slotFolder
+local function isDetailed(m)
+	if not m or not m:IsA("Model") then return false end
+	local h=m:FindFirstChild("Handle")
+	if not h or not h:IsA("BasePart") then return false end
+	local seen={}
+	for _,p in ipairs(m:GetDescendants()) do
+		if p:IsA("MeshPart") then seen[key(p.Name)]=true end
+	end
+	for _,n in ipairs(requiredAK) do if not seen[key(n)] then return false end end
+	return true
+end
+local function resetAK()
+	if not detailed then return end
+	if detailed.Parent==slotFolder then detailed.Parent=nil end
+	if not slotFolder:FindFirstChild("AK47") then originalAK.Parent=slotFolder end
+	if not detailed.Parent then detailed:Destroy() end
+	detailed,originalAK,slotFolder=nil,nil,nil
+end
+local function alignClone(base,copy)
+	local bh=base:FindFirstChild("Handle")
+	local h=copy:FindFirstChild("Handle")
+	local bf=base:FindFirstChild("FirePart")
+	local f=copy:FindFirstChild("FirePart")
+	if not (bh and h and bf and f) then return false end
+	local correction=bh.CFrame:ToObjectSpace(bf.CFrame)*h.CFrame:ToObjectSpace(f.CFrame):Inverse()
+	local world=h.CFrame*correction*h.CFrame:Inverse()
+	local positions,links={},{}
+	for _,obj in ipairs(copy:GetDescendants()) do
+		if obj:IsA("BasePart") and obj~=h then
+			positions[obj]=world*obj.CFrame
+		elseif obj:IsA("JointInstance") or obj:IsA("Motor6D") or obj:IsA("WeldConstraint") then
+			if obj.Part0==h or obj.Part1==h then
+				links[obj]=obj.Enabled
+				obj.Enabled=false
+			end
+		end
+	end
+	for part,cf in pairs(positions) do part.CFrame=cf end
+	for joint,enabled in pairs(links) do
+		if not joint:IsA("WeldConstraint") then
+			if joint.Part0==h then joint.C0=correction*joint.C0
+			else joint.C1=correction*joint.C1 end
+		else
+			local endpoint=joint.Part1
+			joint.Part1=nil
+			joint.Part1=endpoint
+		end
+		joint.Enabled=enabled
+	end
+	return true
+end
+local function useDetailed()
+	if detailed then return "Switch weapons to reload the AK47" end
+	findEquipment()
+	local family=models and models:FindFirstChild("AK47")
+	local slot=family and family:FindFirstChild("Default")
+	local variant=family and family:FindFirstChild("Version1")
+	local current=slot and slot:FindFirstChild("AK47")
+	local source=variant and variant:FindFirstChild("AK47")
+	if not current or not current:IsA("Model") then return "Missing Default / AK47" end
+	if not isDetailed(source) or not source.Archivable then return "Missing or incomplete Version1 / AK47" end
+	local cloned,copy=pcall(function() return source:Clone() end)
+	if not cloned then return "Could not load Version1" end
+	if not isDetailed(copy) then
+		if copy then copy:Destroy() end
+		return "Incomplete AK47 model"
+	end
+	copy.Name="AK47"
+	local okFit,aligned=pcall(alignClone,current,copy)
+	if not okFit or not aligned then copy:Destroy() return "AK47 alignment failed" end
+	copy:SetAttribute("PickerAK19",true)
+	local ok=pcall(function()
+		current.Parent=nil
+		copy.Parent=slot
+	end)
+	if not ok then
+		copy:Destroy()
+		if not current.Parent then current.Parent=slot end
+		return "Could not switch AK47"
+	end
+	detailed,originalAK,slotFolder=copy,current,slot
+	return "19-part AK47 selected. Re-equip it."
+end
+local queued
+local function templates()
+	local family=models and models:FindFirstChild("AK47")
+	local d=family and family:FindFirstChild("Default")
+	local v=family and family:FindFirstChild("Version1")
+	return originalAK or (d and d:FindFirstChild("AK47")), v and v:FindFirstChild("AK47")
+end
+local refreshAK
+local function applyNow(requested)
+	local gun,name=equipped()
+	if requested and requested~=name then
+		status.Text=requested.." / saved"
+		return
+	end
+	if name=="AK47" and not requested then
+		if queued and matchesAK(gun,mapsFor(queued.asset)) then
+			akSaved[layout(gun)]=queued
+			queued=nil
+		end
+		picks.AK47=akSaved[layout(gun)]
+	end
+	local pick=picks[name]
+	if not requested and gun==activeGun and pick==activePick then return end
+	unpaint()
+	activeGun,activePick=nil,nil
+	if not gun then return end
+	if not pick then
+		if requested then status.Text=name.." / original" end
+		return
+	end
+	local ok,count=pcall(function()
+		if pick.palette then return colorFinish(gun,pick.palette) end
+		return skinFinish(gun,pick.asset,name,pick.donor)
+	end)
+	if not ok or count==0 then
+		unpaint()
+		if name=="AK47" then picks.AK47=nil akSaved[layout(gun)]=nil elseif knifeSkins[name] then picks[name]=nil end
+		status.Text="Finish unavailable on this model"
+		return
+	end
+	activeGun,activePick=gun,pick
+	status.Text=name.." / "..pick.title
+end
+local paintButterfly
+local function pose(center,blade)
+    local axis=blade.CFrame.Position-center
+    assert(axis.Magnitude>0.001)
+    local cf=blade.CFrame
+    local size=blade.Size
+    local normal=cf.RightVector
+    if size.Y<size.X and size.Y<=size.Z then normal=cf.UpVector
+    elseif size.Z<size.X and size.Z<size.Y then normal=cf.LookVector end
+    if math.abs(axis.Unit:Dot(normal))>0.98 then
+        normal=math.abs(axis.Unit:Dot(cf.UpVector))<0.95 and cf.UpVector or cf.RightVector
+    end
+    return CFrame.lookAt(center,blade.CFrame.Position,normal)
+end
+local function hideOriginal(state,part)
+    state.visibility=state.visibility or {}
+    state.saved[part]=part.LocalTransparencyModifier
+    part.LocalTransparencyModifier=1
+    local connection=part:GetPropertyChangedSignal("LocalTransparencyModifier"):Connect(function()
+        if state.layer.Parent and part.Parent and part.LocalTransparencyModifier~=1 then
+            part.LocalTransparencyModifier=1
+        end
+    end)
+    table.insert(state.visibility,connection)
+end
+local function releaseVisibility(state)
+    for _,conn in ipairs(state.visibility or {}) do conn:Disconnect() end
+end
+local overlay,startClips
+removeOverlay=function()
+    if not overlay then return end
+    local old=overlay
+    overlay=nil
+    if old.clearNative then old.clearNative() end
+    releaseVisibility(old)
+    old.folder:Destroy()
+    for part,v in pairs(old.saved) do
+        if part.Parent then part.LocalTransparencyModifier=v end
+    end
+end
+local function center(model)
+    local sum,n=Vector3.zero,0
+    for _,p in ipairs(model:GetChildren()) do
+        local k=key(p.Name)
+        if p:IsA("BasePart") and (k:find("grip",1,true) or k=="holder") then
+            sum=sum+p.CFrame.Position
+            n=n+1
+        end
+    end
+    if n>0 then return sum/n end
+    return model:FindFirstChild("Handle").CFrame.Position
+end
+refreshOverlay=function()
+    if knifeName~="Gut" and knifeName~="Falchion" then removeOverlay() return end
+    local cam=workspace.CurrentCamera
+    local vm=cam and cam:FindFirstChild("BaseViewmodel")
+    local live=vm and (vm:FindFirstChild("CTKnife") or vm:FindFirstChild("TKnife") or vm:FindFirstChild("Knife"))
+    local pick=picks[knifeName]
+    if overlay and overlay.live==live and overlay.pick==pick and overlay.style==knifeName and overlay.folder.Parent then return end
+    removeOverlay()
+    if not live then return end
+    local folder=Instance.new("Folder")
+    folder.Name="LocalKnifeFinish"
+    local saved={}
+    local ok=pcall(function()
+        local template=models:FindFirstChild(knifeName)
+        local anchor=live:FindFirstChild("Handle") or live:FindFirstChild("Blade")
+        local from=pose(center(template),template:FindFirstChild("Blade"))
+        local to=pose(center(live),live:FindFirstChild("Blade"))
+        local scale=vm:GetScale()
+        local maps=pick and selectedMaps(pick.asset,knifeName,pick.donor) or {}
+        for _,part in ipairs(template:GetChildren()) do
+            if part:IsA("MeshPart") and part.Transparency<1 then
+                local copy=part:Clone()
+                copy.Parent=folder
+                local map=matchMap(maps,part,knifeName)
+                if not map and key(part.Name):find("grip",1,true) then map=maps.grip or maps.handle end
+                for _,obj in ipairs(copy:GetChildren()) do
+                    if not obj:IsA("SurfaceAppearance") or map then obj:Destroy() end
+                end
+                if map then if pick.donor then copy.TextureID="" end map:Clone().Parent=copy end
+                copy.Anchored=false
+                copy.CanCollide=false
+                copy.CanTouch=false
+                copy.CanQuery=false
+                copy.Massless=true
+                copy.LocalTransparencyModifier=0
+                copy.Size=part.Size*scale
+                local rel=from:ToObjectSpace(part.CFrame)
+                copy.CFrame=to*CFrame.new(rel.Position*scale)*rel.Rotation
+                local weld=Instance.new("Weld")
+                weld.Part0=anchor
+                weld.Part1=copy
+                weld.C0=anchor.CFrame:ToObjectSpace(copy.CFrame)
+                weld.Parent=copy
+            end
+        end
+        assert(folder:FindFirstChild("Blade"))
+        for _,p in ipairs(live:GetChildren()) do
+            if p:IsA("MeshPart") then saved[p]=p.LocalTransparencyModifier end
+        end
+    end)
+    if not ok then folder:Destroy() status.Text="Keeping original knife" return end
+    overlay={live=live,folder=folder,saved=saved,pick=pick,style=knifeName}
+    local state=overlay
+    state.layer=folder
+    state.parts={}
+    for _,p in ipairs(folder:GetChildren()) do
+        state.parts[p.Name]={joint=p:FindFirstChildOfClass("Weld")}
+    end
+    folder.Parent=live
+    for p in pairs(saved) do hideOriginal(state,p) end
+    status.Text=state.style.." / loading clips"
+    local loaded,why=pcall(startClips,state,vm,models:FindFirstChild(state.style),models.Parent)
+    if not loaded then
+        if state.clearNative then state.clearNative() end
+        status.Text=state.style.." / overlay only"
+        warn(tostring(why))
+    end
+end
+local function makeButterfly()
+local current
+paintButterfly=function()
+    local s=current
+    local pick=picks.Butterfly
+    if not s then status.Text="Draw your knife" return end
+    local maps={}
+    if pick then maps=finishMaps(pick.asset,"Butterfly") end
+    local edits={}
+    local count=0
+    for name,p in pairs(s.parts) do
+        local original=s.template:FindFirstChild(name):FindFirstChildOfClass("SurfaceAppearance")
+        local match=maps[key(name)] or (original and maps[key(original.Name)])
+        if not match and name:match("^Grip") then match=maps.grip or maps.handle end
+        local source=match or original
+        if match then count=count+1 end
+        local targets={p.joint.Part1}
+        if s.nativeKnife and s.nativeKnife.Parent then
+            table.insert(targets,s.nativeKnife:FindFirstChild(name))
+        end
+        for _,target in ipairs(targets) do
+            table.insert(edits,{part=target,copy=source and source:Clone()})
+        end
+    end
+    if pick and count==0 then status.Text="No matching Butterfly maps" return false end
+    for _,edit in ipairs(edits) do
+        local old=edit.part:FindFirstChildOfClass("SurfaceAppearance")
+        if old then old:Destroy() end
+        if edit.copy then edit.copy.Parent=edit.part end
+    end
+    status.Text=pick and ("Butterfly / "..pick.title) or "Butterfly / Original"
+    return true
+end
+local curves={
+    equip={{0,168,336},{0.32,88,232},{0.72,-9,45},{0.9,3,-7},{1,0,0}},
+    inspect={{0,0,0},{.11,-22,-48},{.25,124,254},{.36,171,347},{.46,136,283},{.62,-26,-55},{.76,67,180},{.9,-6,-16},{1,0,0}},
+    slash={{0,0,0},{.18,-10,-24},{.45,0,0},{.72,6,16},{1,0,0}},
+    stab={{0,0,0},{.22,7,18},{.5,0,0},{.8,-4,-12},{1,0,0}}
+}
+local function stopFlip(s)
+    if s.tick then s.tick:Disconnect() s.tick=nil end
+    for _,part in pairs(s.parts) do
+        if part.joint.Parent then part.joint.C0=part.rest end
+    end
+end
+local function flip(s,action,track)
+    if not s or not s.hinge then return end
+    stopFlip(s)
+    local frames=curves[action]
+    local duration=({equip=.47,inspect=1.65,slash=.38,stab=.58})[action]
+    local elapsed=0
+    local function step(dt)
+        if current~=s or not s.layer.Parent then stopFlip(s) return end
+        elapsed=elapsed+dt
+        local t=elapsed/duration
+        if track then
+            if not track.IsPlaying then stopFlip(s) return end
+            if track.Length>0 then t=track.TimePosition/track.Length end
+        end
+        if t>=1 or elapsed>6 then stopFlip(s) return end
+        local a,b=frames[1],frames[2]
+        for j=2,#frames do
+            a,b=frames[j-1],frames[j]
+            if t<=b[1] then break end
+        end
+        local u=(t-a[1])/(b[1]-a[1])
+        u=u*u*(3-2*u)
+        local function turn(index)
+            return CFrame.Angles(0,math.rad(a[index]+(b[index]-a[index])*u),0)
+        end
+        local blade=s.hinge*turn(2)*s.hinge:Inverse()
+        local free=blade*s.free*turn(3):Inverse()*s.free:Inverse()
+        for name,p in pairs(s.parts) do
+            if name=="Blade" then p.joint.C0=blade*p.rest
+            elseif name=="Grip2" or name=="Grip3" or name=="Lock" then p.joint.C0=free*p.rest end
+        end
+    end
+    s.tick=game:GetService("RunService").RenderStepped:Connect(step)
+end
+local function connectFlips(s,vm,template,grip,src,dst,scale)
+    local function pivot(name)
+        local part=template:FindFirstChild(name)
+        if not part then return end
+        local p=src:ToObjectSpace(part.CFrame).Position
+        return grip.CFrame:ToObjectSpace(dst*CFrame.new(p*scale))
+    end
+    s.free=pivot("GripSpin1")
+    if not s.free then return end
+    s.hinge=pivot("GripSpin2")
+    if not s.hinge then return end
+    local ctrl=vm:FindFirstChild("AnimationController")
+    local animator=ctrl and ctrl:FindFirstChildOfClass("Animator")
+    if animator then
+        local function onTrack(t)
+            if current~=s or s.nativeActive then return end
+            local name=key(t.Animation and t.Animation.Name or t.Name)
+            local action=({equip="equip",inspect="inspect",lclick1="slash",lclick2="slash",rclick1="stab",slash="slash",stab="stab"})[name]
+            if action then flip(s,action,t) end
+        end
+        table.insert(s.connections,animator.AnimationPlayed:Connect(onTrack))
+    end
+    flip(s,"equip")
+end
+local function native(s,vm,template,assets,scale)
+    local style=s.style or "Butterfly"
+    local function valid()
+        if s.style then return overlay==s and s.live.Parent==vm and s.layer.Parent==s.live end
+        return current==s
+    end
+    local folders=assets and assets:FindFirstChild("EquipmentAnimations")
+    local group=folders and folders:FindFirstChild(style)
+    local clips=group and group:FindFirstChild("Viewmodel")
+    if not valid() or (not clips and not s.style) then return end
+    local config
+    local fal=style=="Falchion"
+    if fal then
+        config={C0Offset=CFrame.new(0,.016,0)*CFrame.fromEulerAnglesYXZ(-math.pi/2,math.pi/2,0)}
+    elseif s.style then
+        config={
+            C0Offset=CFrame.fromEulerAnglesYXZ(-math.pi/2,math.pi/2,0),
+            C1Offset=CFrame.new(0,-.001,-.021)
+        }
+    elseif not template:FindFirstChild("MainSpinner") then return end
+    local root=assert(vm:FindFirstChild("HumanoidRootPart"))
+    local live=assert(vm:FindFirstChild("AnimationController"):FindFirstChildOfClass("Animator"))
+    local run=game:GetService("RunService")
+    local rig=Instance.new("Model")
+    rig.Name="LocalFlipRig"
+    local tracks,links,arms={},{},{}
+    local active,action,source,ready
+    -- Only restore a pose while the joint still holds our last sample.
+    local driven={}
+    local function releaseArms()
+        for joint,state in pairs(driven) do
+            if joint.Parent and joint.Transform==state.last then joint.Transform=state.before end
+        end
+        driven={}
+    end
+    local function syncArms()
+        for joint,sample in pairs(arms) do
+            if joint.Parent and joint.Part1 and joint.Part1.Parent==vm then
+                local state=driven[joint]
+                if not state then
+                    state={before=joint.Transform}
+                    driven[joint]=state
+                elseif joint.Transform~=state.last then
+                    state.before=joint.Transform
+                end
+                joint.Transform=sample.Transform
+                state.last=joint.Transform
+            end
+        end
+    end
+    local function clear()
+        releaseArms()
+        if s.resetPose then s.resetPose() s.resetPose=nil end
+        if s.nativeKnife then s.nativeKnife:Destroy() s.nativeKnife=nil end
+        s.clearNative=nil
+        ready=false
+        s.nativeActive=nil
+        for _,c in ipairs(links) do c:Disconnect() end
+        for _,t in pairs(tracks) do t:Stop(0) t:Destroy() end
+        for _,p in pairs(s.parts) do
+            if p.joint.Parent and p.joint.Part1 then p.joint.Part1.LocalTransparencyModifier=0 end
+        end
+        rig:Destroy()
+    end
+    s.clearNative=clear
+    local base=Instance.new("Part")
+    base.Name=root.Name
+    base.Transparency=1
+    base.Anchored=true
+    base.CFrame=root.CFrame
+    base.Parent=rig
+    rig.PrimaryPart=base
+    local knife=template:Clone()
+    knife.Parent=rig
+
+    for _,obj in ipairs(knife:GetDescendants()) do
+        if obj:IsA("BaseScript") then obj:Destroy() end
+    end
+    assert(s.style or knife:FindFirstChild("MainSpinner") and knife:FindFirstChild("GripSpin1") and knife:FindFirstChild("GripSpin2"))
+    scale=vm:GetScale()
+    assert(scale>0)
+    local function unscale(cf)
+        return CFrame.new(cf.Position/scale)*cf.Rotation
+    end
+    local motor=Instance.new("Motor6D")
+    motor.Name="HandleMotor6D"
+    motor.Part0=base
+    motor.Part1=(style=="Gut" and knife:FindFirstChild("Handle")) or knife.PrimaryPart or assert(knife:FindFirstChild("Handle"))
+    motor.C0=CFrame.fromEulerAnglesYXZ(-math.pi/2,math.pi/2,0)
+    motor.C1=CFrame.new(.054,0,-.016)
+    if s.style then
+        motor.C0=config.C0Offset or CFrame.new(0,0,0)
+        motor.C1=config.C1Offset or CFrame.new(0,0,0)
+    end
+    knife:PivotTo(base.CFrame*motor.C0*motor.C1:Inverse()*motor.Part1.CFrame:ToObjectSpace(knife:GetPivot()))
+    motor.Parent=base
+    local liveRight,rigRight
+    for _,j in ipairs(root:GetChildren()) do
+        if j:IsA("Motor6D") and j.Part0==root and j.Part1 and (j.Part1.Name=="RightArm" or j.Part1.Name=="LeftArm") then
+            local arm=Instance.new("Part")
+            arm.Name=j.Part1.Name
+            arm.Transparency=1
+            arm.Parent=rig
+            local copy=Instance.new("Motor6D")
+            copy.Name,copy.Part0,copy.Part1=j.Name,base,arm
+            copy.C0,copy.C1=unscale(j.C0),unscale(j.C1)
+            copy.Parent=base
+            arms[j]=copy
+            if arm.Name=="RightArm" then liveRight,rigRight=j.Part1,arm end
+        end
+    end
+    for _,p in ipairs(rig:GetDescendants()) do
+        if p:IsA("BasePart") then
+            p.Anchored=p==base
+            p.CanCollide,p.CanQuery,p.CanTouch=false,false,false
+            p.Massless=true
+            p.LocalTransparencyModifier=1
+        end
+    end
+    -- Scale the animator root too, so animation translations match the live arms.
+    rig:ScaleTo(scale)
+    -- Sample on a hidden rig. Drive the visible copy in the live arm assembly.
+    local shoulder
+    for j in pairs(arms) do if j.Part1==liveRight then shoulder=j end end
+    assert(shoulder,"Missing right shoulder")
+    local display,hand
+    local mirrors={}
+    local project
+    if s.style then
+        -- Only adjust the existing cosmetic welds. Follow either joint direction.
+        local edges,rest={},{}
+        for _,j in ipairs(knife:GetDescendants()) do
+            if (j:IsA("Motor6D") or j:IsA("Weld")) and j.Part0 and j.Part1 then
+                table.insert(edges,j)
+            end
+        end
+        if style=="Gut" then
+            local handle=knife:FindFirstChild("Handle")
+            local grip=knife:FindFirstChild("Grip")
+            local blade=knife:FindFirstChild("Blade")
+            local function link(a,b)
+                for _,j in ipairs(edges) do
+                    if j:IsA("Motor6D") and ((j.Part0==a and j.Part1==b) or (j.Part0==b and j.Part1==a)) then return j end
+                end
+            end
+            local g,b=link(handle,grip),link(grip,blade)
+            if not (g and b and s.parts.Grip and s.parts.Blade) then
+                clear()
+                status.Text="Gut / missing grip or blade joint"
+                return
+            end
+            edges={g,b}
+        end
+        for name,p in pairs(s.parts) do
+            rest[name]={joint=p.joint,anchor=p.joint.Part0,base=p.joint.C0,part=knife:FindFirstChild(name)}
+        end
+        s.resetPose=function()
+            for _,r in pairs(rest) do if r.joint.Parent then r.joint.C0=r.base r.joint.Part0=r.anchor end end
+        end
+        local identity=CFrame.new(0,0,0)
+        -- Capture rigid mesh offsets before playback for parts without a Motor6D.
+        for _,r in pairs(rest) do
+            r.initial=motor.Part1.CFrame:ToObjectSpace(r.part.CFrame)
+        end
+        project=function()
+            local arm=arms[shoulder]
+            local wrist=arm.C0*arm.Transform*arm.C1:Inverse()
+            local grip=wrist:Inverse()*motor.C0*motor.Transform*motor.C1:Inverse()
+            local poses={[motor.Part1]=identity}
+            for i=1,#edges do
+                local changed=false
+                for _,j in ipairs(edges) do
+                    local a,b=j.Part0,j.Part1
+                    if (poses[a]~=nil)~=(poses[b]~=nil) then
+                        local rel=j.C0*(j:IsA("Motor6D") and j.Transform or identity)*j.C1:Inverse()
+                        if poses[a] then poses[b]=poses[a]*rel else poses[a]=poses[b]*rel:Inverse() end
+                        changed=true
+                    end
+                end
+                if not changed then break end
+            end
+            -- Both arms and the knife use the same animation sample.
+            for _,r in pairs(rest) do
+                local localPose=poses[r.part] or r.initial
+                r.joint.C0=grip*localPose
+                if r.joint.Part0~=liveRight then r.joint.Part0=liveRight end
+            end
+        end
+    else
+    display=knife:Clone()
+    s.nativeKnife=display
+    display.Name="Local"..style.."Hand"
+    if s.style then
+        for name,part in pairs(s.parts) do
+            local dest=display:FindFirstChild(name)
+            local surface=part.joint.Part1:FindFirstChildOfClass("SurfaceAppearance")
+            if dest and surface then
+                local old=dest:FindFirstChildOfClass("SurfaceAppearance")
+                if old then old:Destroy() end
+                surface:Clone().Parent=dest
+            end
+        end
+    end
+    for _,obj in ipairs(knife:GetDescendants()) do
+        if obj:IsA("Motor6D") then
+            local parent=obj.Parent==knife and display or display:FindFirstChild(obj.Parent.Name,true)
+            local target=parent and parent:FindFirstChild(obj.Name)
+            assert(target and target:IsA("Motor6D"),"Missing Butterfly joint")
+            mirrors[target]=obj
+        end
+    end
+    hand=Instance.new("Motor6D")
+    hand.Name="LocalButterflyGrip"
+    hand.Part0=liveRight
+    hand.Part1=assert(display:FindFirstChild(motor.Part1.Name))
+    hand.C0=CFrame.new(0,0,0)
+    hand.C1=motor.C1
+    hand.Parent=display
+    display.Parent=s.layer
+    end
+    local ctrl=Instance.new("AnimationController")
+    ctrl.Parent=rig
+    local animator=Instance.new("Animator")
+    animator.Parent=ctrl
+    rig.Parent=s.style and workspace or vm.Parent
+    local names={"Idle","Equip","Inspect","LClick1","LClick2","RClick1"}
+    for _,name in ipairs(names) do
+        local clip=clips and clips:FindFirstChild(name)
+        if s.style and name=="Equip" then
+            local id=({Falchion="rbxassetid://125089800403289",Gut="rbxassetid://134824896000644"})[style]
+            if not clip or clip.AnimationId~=id then
+                clip=Instance.new("Animation")
+                clip.Name="Equip"
+                clip.AnimationId=id
+                clip.Parent=rig
+            end
+        end
+        if clip then
+            local ok,t=pcall(function() return animator:LoadAnimation(clip) end)
+            if ok and t then
+                tracks[name]=t
+                t.Looped=name=="Idle"
+                t.Priority=t.Looped and Enum.AnimationPriority.Idle or Enum.AnimationPriority.Action
+            end
+        end
+    end
+    assert(tracks.Idle or (s.style and tracks.Equip),"Missing draw and idle")
+    local drawStarted=false
+    local drawAt=os.clock()
+    local function play(name,original)
+        if not tracks[name] or tracks[name].Length<=0 then return end
+        if name=="Equip" then
+            if drawStarted then return end
+            drawStarted=true
+            -- Never replay an old draw after a slow asset load.
+            if os.clock()-drawAt>=tracks.Equip.Length then return end
+        end
+        if s.style then status.Text=style.." / "..name end
+        if active then active:Stop(.04) end
+        active=tracks[name]
+        source=original
+        active:Play(name=="Equip" and 0 or .04)
+        if name=="Equip" then
+            source=nil
+            active.TimePosition=math.min(active.Length,os.clock()-drawAt)
+        elseif source and source.Length>0 then
+            active.TimePosition=math.min(active.Length,source.TimePosition*active.Length/source.Length)
+            active:AdjustSpeed(source.Speed*active.Length/source.Length)
+        end
+    end
+    local function listen(signal,fn)
+        table.insert(links,signal:Connect(fn))
+    end
+    local function onTrack(t)
+        if not ready or not valid() then return end
+        local name=t.Animation and t.Animation.Name or t.Name
+        if tracks[name] and name~="Idle" then play(name,t) end
+    end
+    for _,track in ipairs(live:GetPlayingAnimationTracks()) do
+        if (track.Animation and track.Animation.Name or track.Name)=="Equip" and track.IsPlaying then
+            drawAt=os.clock()-math.max(0,track.TimePosition)
+            break
+        end
+    end
+    listen(live.AnimationPlayed,onTrack)
+    local elapsed=0
+    local idleStarted,drawDone=false,false
+    listen(run.PreSimulation,function(dt)
+        if not valid() then clear() return end
+        if not root.Parent or not rig.Parent then clear() return end
+        if s.style then
+            elapsed=elapsed+dt
+            if not idleStarted and tracks.Idle and tracks.Idle.Length>0 then
+                tracks.Idle:Play(0)
+                idleStarted=true
+            end
+            if not drawDone then
+                if tracks.Equip and tracks.Equip.Length>0 then
+                    drawDone=true
+                    if not active then play("Equip") end
+                elseif elapsed>=6 or not tracks.Equip then
+                    drawDone=true
+                    status.Text=style.." / Equip unavailable"
+                end
+            end
+            if not ready then
+                ready=true
+                s.nativeActive=true
+                for _,t in ipairs(live:GetPlayingAnimationTracks()) do
+                    local name=t.Animation and t.Animation.Name or t.Name
+                    if name~="Equip" then onTrack(t) end
+                end
+                return
+            end
+            if not idleStarted and (not active or active.IsPlaying==false) then
+                releaseArms()
+                if s.resetPose then s.resetPose() end
+                return
+            end
+        elseif not ready then
+            elapsed=elapsed+dt
+            if tracks.Idle.Length<=0 or (elapsed<.5 and tracks.Equip and tracks.Equip.Length<=0) then
+                if elapsed>6 then
+                    clear()
+                    if s.style then status.Text=style.." / idle unavailable" end
+                end
+                return
+            end
+            tracks.Idle:Play(0)
+            ready=true
+            s.nativeActive=true
+            play("Equip")
+            for _,t in ipairs(live:GetPlayingAnimationTracks()) do onTrack(t) end
+            return
+        end
+        if source and not source.IsPlaying then active:Stop(.05) source=nil end
+        if s.style then
+            local ok,err=pcall(function()
+                if not shoulder.Parent or not liveRight.Parent then error("Arm detached") end
+                project()
+                syncArms()
+            end)
+            if not ok then
+                clear()
+                status.Text=style.." / pose unavailable"
+                warn(tostring(err))
+            end
+            return
+        end
+        if not action then
+            action=true
+            for _,p in pairs(s.parts) do p.joint.Part1.LocalTransparencyModifier=1 end
+            for _,p in ipairs(display:GetDescendants()) do
+                if p:IsA("BasePart") then p.LocalTransparencyModifier=0 end
+            end
+            status.Text=style.." / arm link"
+        end
+        for j,copy in pairs(arms) do
+            if j.Parent then j.Transform=copy.Transform end
+        end
+        if not shoulder.Parent or not liveRight.Parent then clear() return end
+        local armPose=shoulder.C0*shoulder.Transform*shoulder.C1:Inverse()
+        hand.Transform=armPose:Inverse()*motor.C0*motor.Transform
+        for target,src in pairs(mirrors) do target.Transform=src.Transform end
+    end)
+end
+
+startClips=native
+local function restore()
+    local s=current
+    if not s then return end
+    current=nil
+    if s.clearNative then s.clearNative() end
+    stopFlip(s)
+    for _,conn in ipairs(s.connections) do conn:Disconnect() end
+    releaseVisibility(s)
+    s.layer:Destroy()
+    for part,value in pairs(s.saved) do
+        if part.Parent then part.LocalTransparencyModifier=value end
+    end
+    status.Text="Try Butterfly"
+end
+local function draw(s,knife,grip,blade,template)
+    local center=Vector3.zero
+    for i=1,4 do center=center+template:FindFirstChild("Grip"..i).CFrame.Position end
+    local src=pose(center/4,template:FindFirstChild("Blade"))
+    local dst=pose(grip.CFrame.Position,blade)
+    local scale=0.25
+    local handle=knife:FindFirstChild("Handle")
+    local stock=template.Parent:FindFirstChild(knife.Name)
+    local ref=stock and stock:FindFirstChild("Handle")
+    if handle and ref and handle:IsA("BasePart") and ref:IsA("BasePart") then scale=handle.Size.Magnitude/ref.Size.Magnitude end
+    assert(scale>=0.05 and scale<=2)
+    for _,name in ipairs({"Blade","Grip1","Grip2","Grip3","Grip4","Lock"}) do
+        local part=template:FindFirstChild(name)
+        assert(part and part:IsA("MeshPart") and part.Archivable)
+        local visual=part:Clone()
+        for _,child in ipairs(visual:GetChildren()) do
+            if not child:IsA("SurfaceAppearance") then child:Destroy() end
+        end
+        visual.Name="Butterfly_"..name
+        visual.Anchored=false
+        visual.CanCollide=false
+        visual.CanTouch=false
+        visual.CanQuery=false
+        visual.CastShadow=false
+        visual.Massless=true
+        visual.LocalTransparencyModifier=0
+        visual.Size=part.Size*scale
+        local rel=src:ToObjectSpace(part.CFrame)
+        visual.CFrame=dst*CFrame.new(rel.Position*scale)*rel.Rotation
+        local joint=Instance.new("Weld")
+        joint.Part0=grip
+        joint.Part1=visual
+        joint.C0=grip.CFrame:ToObjectSpace(visual.CFrame)
+        joint.Parent=visual
+        s.parts[name]={joint=joint,rest=joint.C0}
+        visual.Parent=s.layer
+    end
+    s.layer.Parent=grip
+    s.scale=scale
+    s.setup=function() connectFlips(s,knife.Parent,template,grip,src,dst,scale) end
+    for _,part in ipairs(s.visible) do
+        hideOriginal(s,part)
+    end
+end
+local function attempt()
+    if current then return end
+    local cam=workspace.CurrentCamera
+    local vm=cam and cam:FindFirstChild("BaseViewmodel")
+    if not vm then status.Text="No camera viewmodel" return end
+    local knife
+    for _,obj in ipairs(vm:GetChildren()) do
+        if obj:IsA("Model") and (obj.Name=="TKnife" or obj.Name=="CTKnife" or
+            obj.Name=="Knife" or obj.Name=="Bayonet" or obj.Name=="Huntsman" or
+            obj.Name=="Karambit" or obj.Name=="Gut" or obj.Name=="Falchion" or obj:GetAttribute("PickerKnife")) then
+            knife=obj
+            break
+        end
+    end
+    if not knife then status.Text="Butterfly selected. Draw your knife." return end
+    local pieces={}
+    local visible={}
+    for _,p in ipairs(knife:GetDescendants()) do
+        if p:IsA("BasePart") then
+            local name=p.Name:lower():gsub("[^%w]","")
+            pieces[name]=p
+            if p:IsA("MeshPart") and p.Transparency<1 then table.insert(visible,p) end
+        end
+    end
+    local blade=pieces.blade or pieces.blademesh
+    if not blade then status.Text=knife.Name.." / missing blade" return end
+    local grip=pieces.grip or pieces.rightgrip or pieces.leftgrip or pieces.grip1 or pieces.holder or pieces.handle
+    if not grip then status.Text=knife.Name.." / missing grip and handle" return end
+    if (blade.CFrame.Position-grip.CFrame.Position).Magnitude<0.001 then
+        status.Text="Blade and grip overlap"
+        return
+    end
+    local storage=game:GetService("ReplicatedStorage"):FindFirstChild("Storage")
+    local assets=storage and storage:FindFirstChild("EquipmentAssets")
+    local models=assets and assets:FindFirstChild("EquipmentModels")
+    models=models or game:GetService("ReplicatedStorage"):FindFirstChild("EquipmentModels",true)
+    local template=models and models:FindFirstChild("Butterfly")
+    if not template then status.Text="Butterfly model missing" return end
+    local s={parts={},visible=visible,layer=Instance.new("Folder"),saved={},connections={}}
+    s.layer.Name="LocalButterflyVisual"
+    current=s
+    s.template=template
+    s.knife=knife
+    local ok,err=pcall(draw,s,knife,grip,blade,template)
+    if not ok then
+        restore()
+        status.Text="Could not fit Butterfly"
+        warn(tostring(err))
+        return
+    end
+    local loaded=pcall(s.setup)
+    local success,reason=pcall(native,s,vm,template,assets,s.scale)
+    if not success then
+        if s.clearNative then s.clearNative() end
+        warn(tostring(reason))
+    end
+    status.Text=loaded and s.hinge and "Butterfly / flips" or "Butterfly / static"
+    if picks.Butterfly then paintButterfly() end
+end
+return function(on)
+    if not on then restore() return end
+    local cam=workspace.CurrentCamera
+    local vm=cam and cam:FindFirstChild("BaseViewmodel")
+    if current and (not vm or current.knife.Parent~=vm or not current.layer:IsDescendantOf(vm)) then restore() end
+    if not current then
+        local ok=pcall(attempt)
+        if not ok then restore() status.Text="Butterfly / check weapon" end
+    end
+end
+end
+local butterfly=makeButterfly()
+local useButterfly=false
+local undoDraw
+local function setButterfly(on)
+    if on then warmKnife("Butterfly") end
+    if on and (knifeName=="Gut" or knifeName=="Falchion") then restoreKnives() end
+    useButterfly=on
+    if not on and undoDraw then undoDraw() undoDraw=nil end
+    if on and not undoDraw then
+        local ok=pcall(function()
+            local node=game:GetService("ReplicatedFirst")
+            for _,name in ipairs({"ClientInitializer","ClientProcesses","MainGameplayFramework","Modules","EquipmentFramework"}) do
+                node=assert(node:FindFirstChild(name))
+            end
+            local framework=require(node)
+            local play=framework.PlayEquipmentSound
+            assert(type(play)=="function")
+            local slots={TKnife=true,CTKnife=true,Knife=true,Karambit=true,Bayonet=true,Huntsman=true,Gut=true,Falchion=true}
+            local enabled=true
+            local function route(name,event,...)
+                if enabled and useButterfly and event=="Equip" and slots[name] then
+                    local success,result=pcall(play,"Butterfly",event,...)
+                    if success then return result end
+                end
+                return play(name,event,...)
+            end
+            framework.PlayEquipmentSound=route
+            undoDraw=function()
+                enabled=false
+                if framework.PlayEquipmentSound==route then framework.PlayEquipmentSound=play end
+            end
+        end)
+        if not ok then warn("Butterfly draw audio unavailable") end
+    end
+    butterfly(on)
+end
+local updateHands,resetHands
+local cameraConn,removeConn,closed,pending
+-- Run once after the game parents and scales its model, before the next render.
+local knifeQueued=false
+local function queueKnife()
+    if closed or knifeQueued or (not useButterfly and knifeName=="Default") then return end
+    knifeQueued=true
+    task.defer(function()
+        knifeQueued=false
+        if closed then return end
+        if useButterfly then
+            butterfly(true)
+        elseif knifeName=="Falchion" or knifeName=="Gut" then
+            refreshOverlay()
+        elseif knifeSkins[knifeName] then
+            local _,style=equipped()
+            if style==knifeName then applyNow() end
+        end
+    end)
+end
+local function schedule()
+	if pending or closed then return end
+	pending=true
+	task.delay(0.18,function()
+		pending=false
+		if not closed then refreshOverlay() if useButterfly then butterfly(true) end if updateHands then updateHands() end applyNow() if refreshAK then refreshAK() end end
+	end)
+end
+local function watchCamera()
+	if cameraConn then cameraConn:Disconnect() end
+	if removeConn then removeConn:Disconnect() end
+	local cam=workspace.CurrentCamera
+	if cam then
+		local function changed(obj)
+			if obj.Name=="LoadoutGlove" then return end
+            if obj.Name=="BaseViewmodel" or obj.Name=="TKnife" or obj.Name=="CTKnife" or obj.Name=="Knife"
+                or (obj:IsA("Model") and (obj:GetAttribute("PickerKnife") or knifeSkins[obj.Name] or obj.Name=="Huntsman"))
+                or ((obj.Name=="Blade" or obj.Name=="Grip" or obj.Name=="Handle") and obj.Parent and
+                    (obj.Parent.Name=="TKnife" or obj.Parent.Name=="CTKnife" or obj.Parent.Name=="Knife")) then
+                queueKnife()
+            end
+            if obj.Name=="LeftArm" or obj.Name=="RightArm" then schedule() return end
+			if (overlay and obj==overlay.live) or (useButterfly and obj:IsA("Model")) or obj.Name=="BaseViewmodel" or obj.Name=="Blade" or obj.Name=="Grip" or obj==activeGun or
+				(obj.Parent and key(obj.Parent.Name):find("glove",1,true) and obj:IsA("BasePart")) or
+				(obj:IsA("Model") and obj.Parent and obj.Parent.Name=="BaseViewmodel") or
+				(obj:IsA("MeshPart") and obj.Parent and obj.Parent~=activeGun and gunSet[obj.Parent.Name]) then
+				schedule()
+			end
+		end
+		cameraConn=cam.DescendantAdded:Connect(changed)
+		removeConn=cam.DescendantRemoving:Connect(changed)
+	end
+    queueKnife()
+	schedule()
+end
+local listKnives,listGuns,showSkins,showVariants
+ui.tab("Knives",20,155,function() listKnives() end)
+ui.tab("Guns",183,154,function() listGuns() end)
+listKnives=function()
+	refreshAK=nil
+	clearRows("Knives","Knives")
+	for _,name in ipairs(knives) do
+		row(name,function()
+			setButterfly(false)
+			selectKnife(name)
+			if knifeName==name and knifeSkins[name] then showSkins(name) else listKnives() end
+		end,not useButterfly and knifeName==name)
+	end
+	row("Butterfly",function() showSkins("Butterfly") end,useButterfly)
+	row("Restore knives",function()
+        setButterfly(false)
+		for name in pairs(knifeSkins) do picks[name]=nil end
+		local _,active=equipped()
+		if knifeSkins[active] then unpaint() end
+		selectKnife("Default")
+		listKnives()
+	end,not useButterfly and knifeName=="Default")
+end
+local function choose(name,style)
+    if style and style.asset and emptyOption(style.asset) then
+        status.Text=name.." / Empty pattern. Previous selection kept."
+        return
+    end
+    if style and style.asset and knifeSkins[name] and isDoppler(style.asset) then
+        local maps=selectedMaps(style.asset,name,style.donor)
+        if not maps.blade then
+            status.Text=name.." / Doppler blade map missing"
+            return
+        end
+    end
+    if name=="Falchion" or name=="Gut" then picks[name]=style refreshOverlay() return end
+    if name=="Butterfly" then
+        if not useButterfly then setButterfly(true) end
+        local old=picks.Butterfly
+        picks.Butterfly=style
+        if paintButterfly()==false then picks.Butterfly=old end
+        return
+    end
+	if name=="AK47" then
+		local gun,current=equipped()
+		local base,version=templates()
+		if style and style.asset then
+			local maps,total=mapsFor(style.asset)
+			local target
+			if base and matchesAK(base,maps,total) then
+				resetAK()
+				target=base
+			elseif version and matchesAK(version,maps,total) then
+				local msg=useDetailed()
+				if not detailed then status.Text=msg return end
+				target=version
+			end
+			if current~=name or not matchesAK(gun,maps,total) then
+				if target then
+					queued=style
+					picks.AK47=style
+					status.Text="Re-equip AK47 for "..style.title
+				else applyNow() status.Text="Equip a compatible AK47" end
+				return
+			end
+		elseif not style then
+			resetAK()
+			akSaved={}
+		end
+		queued=nil
+		if current~=name then picks.AK47=nil status.Text="Equip AK47 first" return end
+		akSaved[layout(gun)]=style
+	end
+	picks[name]=style
+	applyNow(name)
+end
+local function akOptions(gun)
+	local base,version=templates()
+	local groups={}
+	for _,folder in ipairs(akFolders) do
+		for _,skin in ipairs(sorted(folder)) do
+			if skin:IsA("Folder") or skin:IsA("Model") then
+				local options={}
+				for _,v in ipairs(variants(skin)) do
+					local maps,total=mapsFor(v)
+					if (gun and matchesAK(gun,maps,total)) or (base and matchesAK(base,maps,total))
+						or (version and matchesAK(version,maps,total)) then table.insert(options,v) end
+				end
+				if #options>0 and (not groups[skin.Name] or #options>#groups[skin.Name].options) then
+					groups[skin.Name]={skin=skin,options=options}
+				end
+			end
+		end
+	end
+	local result={}
+	for _,g in pairs(groups) do table.insert(result,g) end
+	table.sort(result,function(a,b) return a.skin.Name<b.skin.Name end)
+	return result
+end
+local function addDoppler(groups,name)
+    local group
+    for _,g in ipairs(groups) do
+        if key(g.skin.Name)=="doppler" then group=g break end
+    end
+    if not group then
+        group={skin={Name="Doppler"},options={}}
+        table.insert(groups,group)
+    end
+    local pools={}
+    local function add(v,source)
+        local id=tonumber(v.Name)
+        if not id or id%1~=0 or id<1 or id>15 or emptyOption(v) then return end
+        local maps=finishMaps(v,source)
+        if not (maps.blade and maps.blade.Archivable) then return end
+        local pool=pools[id] or {}
+        pools[id]=pool
+        for _,entry in ipairs(pool) do if entry.source==source then return end end
+        table.insert(pool,{asset=v,source=source})
+    end
+    for _,v in ipairs(group.options) do add(v,name) end
+    for _,source in ipairs({"Butterfly","Falchion","Huntsman"}) do
+        for _,dir in ipairs(foldersByName[source] or {}) do
+            local skin=dir:FindFirstChild("Doppler")
+            if skin then
+                for _,v in ipairs(variants(skin)) do add(v,source) end
+            end
+        end
+    end
+    if not next(pools) then return end
+    group.options={}
+    group.pools=pools
+    for id=1,15 do
+        if pools[id] then table.insert(group.options,id) end
+    end
+end
+showVariants=function(name,skin,options,pools)
+	refreshAK=nil
+	clearRows(name.." / "..skin.Name,knifeSkins[name] and "Knives" or "Guns")
+	if name=="AK47" then
+		local live,current=equipped()
+		local signature=live and layout(live)
+		refreshAK=function()
+			local g=equipped()
+			if g~=live or (g and layout(g)~=signature) then showSkins(name) end
+		end
+	end
+	row("<  "..name.."  /  "..skin.Name,function() showSkins(name) end)
+	for _,v in ipairs(options or variants(skin)) do
+        local label=pools and ("Doppler  #"..v) or optionLabel(skin,v)
+        local selected=picks[name] and (pools and picks[name].pattern==v or picks[name].asset==v)
+        row(label,function()
+            if pools then
+                local pool=pools[v]
+                local entry=pool[math.random(#pool)]
+                choose(name,{title=label,asset=entry.asset,donor=entry.source,pattern=v})
+            else
+                choose(name,{title=label,asset=v})
+            end
+            if name=="AK47" and (not picks.AK47 or picks.AK47.asset~=v) then showSkins(name)
+            else showVariants(name,skin,options,pools) end
+        end,selected)
+	end
+end
+showSkins=function(name)
+	if not indexed or (name=="Butterfly" and not catalog.Butterfly) then indexSkins() end
+	refreshAK=nil
+	clearRows(name,knifeSkins[name] and "Knives" or "Guns")
+	if name=="Butterfly" then
+        row("<  Knives  /  Butterfly",listKnives)
+        row(useButterfly and "Unequip Butterfly" or "Equip Butterfly",function()
+            setButterfly(not useButterfly)
+            showSkins(name)
+        end,useButterfly)
+    elseif knifeSkins[name] then
+        row("<  Knives  /  "..name,listKnives)
+	else
+		row("<  All guns  /  "..name,listGuns)
+	end
+	local live,current=equipped()
+	local folder=catalog[name]
+	local groups={}
+	if name=="AK47" then
+		local last=live
+		local lastDetailed=current==name and isDetailed(live)
+		refreshAK=function()
+			local g,kind=equipped()
+			if g~=last or (kind==name and isDetailed(g))~=lastDetailed then showSkins(name) end
+		end
+		local gun=current==name and live or nil
+		picks.AK47=queued or (gun and akSaved[layout(gun)])
+		groups=akOptions(gun)
+		status.Text=queued and ("Re-equip AK47 for "..queued.title) or (picks.AK47 and ("AK47 / "..picks.AK47.title) or "AK47")
+    elseif folder then
+        local seen={}
+        for _,dir in ipairs(foldersByName[name]) do
+            for _,skin in ipairs(sorted(dir)) do
+                if container(skin) then
+                    local id=skin.Name:lower()
+                    local group=seen[id]
+                    if not group then
+                        group={skin=skin,options={},byLabel={},total=0}
+                        table.insert(groups,group)
+                        seen[id]=group
+                    end
+                    for _,v in ipairs(variants(skin)) do
+                        local label=v==skin and skin.Name or optionLabel(skin,v)
+                        if group.byLabel[label]==nil then
+                            group.total=group.total+1
+                            group.byLabel[label]=false
+                        end
+                        if not group.byLabel[label] and not emptyOption(v) then
+                            group.byLabel[label]=true
+                            table.insert(group.options,v)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if name=="Bayonet" or name=="Gut" or name=="Karambit" then addDoppler(groups,name) end
+    table.sort(groups,function(a,b) return a.skin.Name:lower()<b.skin.Name:lower() end)
+    row("Original finish",function() choose(name,nil) showSkins(name) end,picks[name]==nil)
+    for _,group in ipairs(groups) do
+        local skin,options=group.skin,group.options
+		local text=skin.Name
+        if #options>0 then
+            local folderView=#options>1 or (group.pools and next(group.pools)) or (group.total or 0)>1
+            if folderView then text=text.."  ("..#options..")" end
+            local selected=false
+            for _,v in ipairs(options) do
+                if picks[name] and (picks[name].asset==v or (group.pools and picks[name].pattern==v)) then selected=true end
+            end
+            row(text,function()
+                if folderView then showVariants(name,skin,options,group.pools)
+                else choose(name,{title=skin.Name,asset=options[1]}) showSkins(name) end
+            end,selected)
+        end
+	end
+	if knifeSkins[name] then
+		if not folder then row("No skin folder found") end
+		row("Refresh skin list",function() indexSkins() showSkins(name) end)
+		return
+	end
+	row("Custom colors")
+	for _,finish in ipairs(finishes) do
+		local b=row(finish[1],function()
+			choose(name,{title=finish[1],palette=finish})
+			showSkins(name)
+		end,picks[name] and picks[name].palette==finish)
+		local dot=make("Frame",b,{BackgroundColor3=finish[2],BorderSizePixel=0,Size=px(12,12),Position=px(177,15)})
+		round(dot,6)
+	end
+end
+listGuns=function()
+	if not indexed then indexSkins() end
+	refreshAK=nil
+	clearRows("Guns","Guns")
+	local active,kind=equipped()
+	picks.AK47=kind=="AK47" and akSaved[layout(active)] or nil
+	local any=false
+	for _,name in ipairs(gunNames) do
+		if catalog[name] or (models and models:FindFirstChild(name)) then
+			any=true
+			local label=name
+			if picks[name] then label=label.."  /  "..picks[name].title end
+			row(label,function() showSkins(name) end,picks[name]~=nil)
+		end
+	end
+	if not any then row("No supported guns found") end
+	row("Refresh skin list",function() indexSkins() listGuns() end)
+end
+item(panel,"Restore all",388,483,112,36,function()
+	picks={}
+	akSaved={}
+	queued=nil
+	activeGun,activePick=nil,nil
+	unpaint()
+	setButterfly(false)
+	resetAK()
+	if resetHands then resetHands() end
+	restoreKnives()
+	listKnives()
+	status.Text="Restored. Re-equip your default knife."
+end)
+local kb=item(panel,"Right Shift  /  menu",313,13,145,34)
+kb.TextSize=12
+kb.TextColor3=muted
+local function cleanup()
+	if closed then return end
+	closed=true
+    closeButton.Modal=false
+    releaseMouse()
+	for _,conn in ipairs(connections) do conn:Disconnect() end
+	if cameraConn then cameraConn:Disconnect() end
+	if removeConn then removeConn:Disconnect() end
+	unpaint()
+	setButterfly(false)
+	resetAK()
+	if resetHands then resetHands() end
+	restoreKnives()
+end
+gui.Destroying:Connect(cleanup)
+if script and script.Destroying then script.Destroying:Connect(function() cleanup() gui:Destroy() end) end
+listen(workspace:GetPropertyChangedSignal("CurrentCamera"),watchCamera)
+listKnives()
+show(true)
+status.Text="Ready"
+watchCamera()
+local function setupGloves()
+local chosenPair,worn=nil,{}
+local offsets
+local function attachment(source,pair,side)
+    if not CFrame.fromEulerAnglesYXZ then return end
+    if not offsets then
+offsets = {
+    CTStock = { Right = CFrame.new(0.03, 1.73, 0.02) * CFrame.fromEulerAnglesYXZ(1.5707963267948966, 1.5707963267948966, 0), Left = CFrame.new(0.03, 1.73, 0.016) * CFrame.fromEulerAnglesYXZ(1.5707963267948966, 1.5707963267948966, 0) },
+    TStock = { Right = CFrame.new(0.025, 1.64, -0.02) * CFrame.fromEulerAnglesYXZ(1.5707963267948966, 1.5707963267948966, 0), Left = CFrame.new(0.025, 1.64, 0.02) * CFrame.fromEulerAnglesYXZ(1.5707963267948966, 1.5707963267948966, 0) },
+    Sport = { Right = CFrame.new(0.035, 1.65, -0.015) * CFrame.fromEulerAnglesYXZ(0, 1.5707963267948966, 3.141592653589793), Left = CFrame.new(0.035, 1.65, 0.005) * CFrame.fromEulerAnglesYXZ(0, 1.5707963267948966, 3.141592653589793) },
+    Moto = { Right = CFrame.new(0.035, 1.65, -0.015) * CFrame.fromEulerAnglesYXZ(0, 1.5707963267948966, 3.141592653589793), Left = CFrame.new(0.035, 1.65, 0.005) * CFrame.fromEulerAnglesYXZ(0, 1.5707963267948966, 3.141592653589793) },
+    Tactical = { Right = CFrame.new(0.04, 1.65, -0.01) * CFrame.fromEulerAnglesYXZ(0, 1.5707963267948966, 3.141592653589793), Left = CFrame.new(0.04, 1.65, 0.01) * CFrame.fromEulerAnglesYXZ(0, 1.5707963267948966, 3.141592653589793) },
+    Specialist = { Right = CFrame.new(0.04, 1.655, 0.015) * CFrame.fromEulerAnglesYXZ(1.5707963267948966, 1.5707963267948966, 0), Left = CFrame.new(0.04, 1.655, -0.015) * CFrame.fromEulerAnglesYXZ(1.5707963267948966, 1.5707963267948966, 0) },
+    Driver = { Right = CFrame.new(0.035, 1.645, 0.005) * CFrame.fromEulerAnglesYXZ(1.5707963267948966, 1.5707963267948966, 0), Left = CFrame.new(0.035, 1.645, -0.005) * CFrame.fromEulerAnglesYXZ(1.5707963267948966, 1.5707963267948966, 0) },
+}
+
+    end
+    local kind=source:GetAttribute("GloveType") or pair[2]:GetAttribute("GloveType") or pair.group
+    local row=offsets[kind] or offsets[kind:gsub("Gloves$","")]
+    return row and row[side]
+end
+local function removePair()
+	for _,r in ipairs(worn) do
+        for _,c in ipairs(r.visibility or {}) do c:Disconnect() end
+		for part,value in pairs(r.saved) do
+			if part.Parent then part.LocalTransparencyModifier=value end
+		end
+		r.new:Destroy()
+		if r.original and r.old.Parent and not r.original.Parent then r.original.Parent=r.old end
+	end
+	worn={}
+end
+local function resetPair()
+	chosenPair=nil
+	removePair()
+end
+local function wearPair(pair)
+	if not pair then return end
+	local camera=workspace.CurrentCamera
+	local vm=camera and camera:FindFirstChild("BaseViewmodel")
+	local targets={}
+	for i,side in ipairs({"Left","Right"}) do
+		local hand=vm and vm:FindFirstChild(side.."Glove")
+		if vm and not hand then
+			for _,obj in ipairs(vm:GetChildren()) do
+				local n=key(obj.Name)
+				if n:find(side:lower(),1,true) and n:find("glove",1,true) then hand=obj break end
+			end
+		end
+		local h=hand and hand:FindFirstChild("Handle",true)
+		local old,largest=nil,-1
+		local pieces={}
+		local candidates=hand and hand:GetDescendants() or {}
+		if hand and hand:IsA("MeshPart") then table.insert(candidates,hand) end
+		for _,p in ipairs(candidates) do
+			if p:IsA("MeshPart") and p.Name~="LoadoutGlove" and p.Name~="Handle" and p.Transparency<1 then
+				table.insert(pieces,p)
+				local score=p.Size.Magnitude
+				if p.Name=="Glove" then score=score+200 end
+				if p.Name=="Glove_PBR" or p.Name==side.."_Hand" then score=score+100 end
+				if score>largest then old,largest=p,score end
+			end
+		end
+		if not old then
+			chosenPair=pair
+			status.Text="Waiting for both gloves"
+			return
+		end
+		targets[i]={arm=vm:FindFirstChild(side.."Arm"),old=old,h=h or old,pieces=pieces,multi=#pieces>1 or hand:GetAttribute("GloveType")=="CTStock"}
+	end
+	if chosenPair==pair and #worn==2 and worn[1].old==targets[1].old and worn[2].old==targets[2].old
+		and worn[1].new.Parent and worn[2].new.Parent then
+		local same=true
+		for i,r in ipairs(worn) do
+			if r.arm~=targets[i].arm or r.h~=targets[i].h or #r.pieces~=#targets[i].pieces then same=false end
+			for _,p in ipairs(targets[i].pieces) do if r.saved[p]==nil then same=false end end
+		end
+		if same then
+            for _,r in ipairs(worn) do
+                if not r.map then
+                    for _,p in ipairs(r.pieces) do p.LocalTransparencyModifier=1 end
+                    for _,p in ipairs(r.copies) do
+                        if not p.Parent then same=false else p.LocalTransparencyModifier=0 end
+                    end
+                end
+            end
+            if same then return end
+        end
+	end
+	local staged={}
+	local ok=pcall(function()
+		for i,target in ipairs(targets) do
+			local source=pair[i]
+			if source:IsA("SurfaceAppearance") then
+				target.new=source:Clone()
+				assert(target.new)
+				target.map=true
+				table.insert(staged,target)
+			else
+                local side=i==1 and "Left" or "Right"
+                local opposite=i==1 and "right" or "left"
+                local h=(source:IsA("Model") and source.PrimaryPart) or source:FindFirstChild("Handle",true)
+                local meshes={}
+                local main,score=nil,-1
+                local items=source:GetDescendants()
+                if source:IsA("MeshPart") then table.insert(items,source) end
+                for _,p in ipairs(items) do
+                    if p:IsA("MeshPart") and p.Name~="Handle" and p.Transparency<1 and not key(p.Name):find(opposite,1,true) then
+                        table.insert(meshes,p)
+                        local weight=p.Size.Magnitude
+                        if p.Name==side.."_Hand" or p.Name=="Glove_PBR" or p.Name=="Glove" then weight=weight+100 end
+                        if weight>score then main,score=p,weight end
+                    end
+                end
+                assert(main,"No visible glove mesh")
+                local arm=vm:FindFirstChild(side.."Arm")
+                local mount=arm and h and attachment(source,pair,side)
+                local scale=target.old.Size.Magnitude/main.Size.Magnitude
+                local anchor=target.old
+                local origin=anchor.CFrame
+                local reference=main.CFrame
+                if mount and vm.GetScale then
+                    scale=vm:GetScale()
+                    anchor=arm
+                    origin=arm.CFrame*CFrame.new(mount.Position*scale)*mount.Rotation
+                    reference=h.CFrame
+                elseif h and target.h~=target.old then
+                    local ratio=target.h.Size.Magnitude/h.Size.Magnitude
+                    if target.multi or (ratio>scale*.8 and ratio<scale*1.22) then scale=ratio end
+                    if target.multi then
+                        anchor=target.h
+                        origin=anchor.CFrame
+                        reference=h.CFrame
+                    else
+                        origin=CFrame.new(anchor.CFrame.Position)*target.h.CFrame.Rotation*h.CFrame:ToObjectSpace(main.CFrame).Rotation
+                    end
+                end
+                assert(scale>.01 and scale<10)
+                target.anchor=anchor
+                target.copies={}
+                table.insert(staged,target)
+                for _,p in ipairs(meshes) do
+                    local copy=assert(p:Clone())
+                    table.insert(target.copies,copy)
+                    for _,child in ipairs(copy:GetChildren()) do
+                        if not child:IsA("SurfaceAppearance") and not child:IsA("Bone") then child:Destroy() end
+                    end
+                    copy.Name="LoadoutGlove"
+                    copy.Anchored=false
+                    copy.Massless=true
+                    copy.CanCollide=false
+                    copy.CanTouch=false
+                    copy.CanQuery=false
+                    copy.LocalTransparencyModifier=0
+                    copy.Size=p.Size*scale
+                    local rel=reference:ToObjectSpace(p.CFrame)
+                    copy.CFrame=origin*CFrame.new(rel.Position*scale)*rel.Rotation
+                    local weld=Instance.new("Weld")
+                    weld.Part0=anchor
+                    weld.Part1=copy
+                    weld.C0=anchor.CFrame:ToObjectSpace(copy.CFrame)
+                    weld.Parent=copy
+                    if p==main then target.new=copy end
+                end
+                for _,copy in ipairs(target.copies) do if copy~=target.new then copy.Parent=target.new end end
+			end
+		end
+		for _,r in ipairs(staged) do if not r.map then r.new.Parent=r.h end end
+	end)
+	if not ok then
+		for _,r in ipairs(staged) do for _,copy in ipairs(r.copies or {r.new}) do copy:Destroy() end end
+		status.Text="Could not load "..pair.title
+		return
+	end
+	removePair()
+	for _,r in ipairs(staged) do
+		r.saved={}
+		for _,p in ipairs(r.pieces) do r.saved[p]=p.LocalTransparencyModifier end
+		if r.map then
+			r.original=r.old:FindFirstChildOfClass("SurfaceAppearance")
+			if r.original then r.original.Parent=nil end
+			r.new.Parent=r.old
+		else
+			r.visibility={}
+            for _,p in ipairs(r.pieces) do
+                p.LocalTransparencyModifier=1
+                table.insert(r.visibility,p:GetPropertyChangedSignal("LocalTransparencyModifier"):Connect(function()
+                    if r.new.Parent and p.Parent and p.LocalTransparencyModifier~=1 then
+                        p.LocalTransparencyModifier=1
+                    end
+                end))
+            end
+        end
+	end
+	worn=staged
+	chosenPair=pair
+	status.Text=pair.title
+end
+local function pairsFor(folder)
+	local result={}
+	local function scan(dir,label)
+		local left,right
+		for _,item in ipairs(dir:GetChildren()) do
+			local n=key(item.Name)
+			if n=="leftglove" or (not left and (n:match("^left") or n=="l")) then left=item end
+			if n=="rightglove" or (not right and (n:match("^right") or n=="r")) then right=item end
+		end
+		local shared=dir:FindFirstChildOfClass("SurfaceAppearance")
+		if shared and not left and not right then left,right=shared,shared end
+		if left and right then
+			table.insert(result,{left,right,title=label,group=folder.Name})
+		else
+			for _,child in ipairs(sorted(dir)) do
+				if child:IsA("Folder") or child:IsA("Model") then scan(child,label.." / "..child.Name) end
+			end
+		end
+	end
+	scan(folder,folder.Name)
+	return result
+end
+local function listGloves()
+	refreshAK=nil
+	clearRows("Gloves","Gloves")
+	row("Restore gloves",function() resetPair() status.Text="Original gloves" listGloves() end,not chosenPair)
+	local components=RS:FindFirstChild("ViewmodelComponents",true)
+	local folder=components and components:FindFirstChild("Gloves")
+	if not folder then status.Text="Gloves folder unavailable" return end
+	for _,group in ipairs(sorted(folder)) do
+		if group:IsA("Folder") or group:IsA("Model") then
+			local options=pairsFor(group)
+			
+			for _,pair in ipairs(options) do
+				row(pair.title,function() wearPair(pair) listGloves() end,chosenPair and chosenPair.title==pair.title)
+			end
+		end
+	end
+end
+	resetHands=resetPair
+	updateHands=function()
+		if chosenPair then
+			local ok=pcall(wearPair,chosenPair)
+			if not ok then status.Text="Glove update failed" end
+		end
+	end
+	ui.tab("Gloves",345,155,listGloves)
+    listen(player:GetPropertyChangedSignal("Team"),function()
+		if chosenPair then removePair() schedule() end
+	end)
+end
+setupGloves()
